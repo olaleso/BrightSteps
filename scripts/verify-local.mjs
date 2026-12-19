@@ -6,10 +6,21 @@ for(let i=0;i<30;i++){try{const res=await fetch(base);if(res.ok){assert.match(aw
 assert.ok(ready,'Local server did not become ready');
 async function call(action,extra={},username=user){const res=await fetch(base+'/api/quiz',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,action,...extra})});assert.equal(res.status,200,await res.clone().text());return res.json()}
 const login=await call('login');assert.equal(login.total,0);
-let v=await call('start',{settings:{year:1,subject:'maths',amount:20,relaxed:false}});const encountered=new Set();
-for(let i=0;i<20;i++){const q=v.quiz;assert(q);assert(q.question.options.length===4);assert(!encountered.has(q.index));encountered.add(q.index);v=await call('answer',{id:q.id,index:q.index,choice:null});if(v.quiz)v=await call('next',{id:q.id})}
-assert.equal(v.total,1);assert.equal(v.latest.score,0);assert.equal(v.latest.review.length,20);assert(v.badges.includes('first'));
-const resumed=await call('login');assert.equal(resumed.total,1);assert.equal(resumed.seen['1-maths'],20);
-const again=await call('start',{settings:{year:1,subject:'maths',amount:20,relaxed:true}});assert(!encountered.has(again.quiz.index));assert.equal(again.quiz.seconds,120);
+const settings={year:1,subject:'maths',amount:20,relaxed:false};
+let v=await call('start',{settings});const cancelled=v.quiz.index,oldId=v.quiz.id;
+v=await call('cancel',{id:oldId});assert.equal(v.quiz,null);assert.equal(v.total,0);assert.equal(v.seen['1-maths'],1);
+v=await call('start',{settings});assert.notEqual(v.quiz.id,oldId);assert.notEqual(v.quiz.index,cancelled);
+const encountered=new Set();const first=v.quiz.index;
+v=await call('navigate',{id:v.quiz.id,index:first,position:2});assert.equal(v.quiz.questions[0].status,'skipped');
+v=await call('navigate',{id:v.quiz.id,index:v.quiz.index,position:1});assert.equal(v.quiz.index,first);assert(v.quiz.remainingMs<=60000);
+let q=v.quiz;v=await call('answer',{id:q.id,index:q.index,choice:0});assert.equal(v.quiz.selected,0);assert.equal(v.quiz.answered,1);assert(!('feedback' in v.quiz));assert(!('explanation' in v.quiz.question));
+v=await call('answer',{id:q.id,index:q.index,choice:null});assert.equal(v.quiz.answered,0);
+for(let i=1;i<=20;i++){q=v.quiz;assert(q);assert(q.question.options.length===4);assert(!encountered.has(q.index));assert.notEqual(q.index,cancelled);encountered.add(q.index);if(i<20)v=await call('navigate',{id:q.id,index:q.index,position:i+1})}
+assert.equal(v.total,0);assert.equal(v.quiz.visited,20);assert.equal(v.quiz.answered,0);
+v=await call('pause',{id:v.quiz.id,index:v.quiz.index});assert.equal(v.quiz.paused,true);
+const saved=await call('login');assert.equal(saved.quiz.visited,20);assert.equal(saved.quiz.answered,0);
+v=await call('submit',{id:v.quiz.id});assert.equal(v.total,1);assert.equal(v.latest.score,0);assert.equal(v.latest.review.length,20);assert(v.badges.includes('first'));assert(v.latest.review.every(r=>r.explanation));
+const resumed=await call('login');assert.equal(resumed.total,1);assert.equal(resumed.seen['1-maths'],21);
+const again=await call('start',{settings:{...settings,relaxed:true}});assert(!encountered.has(again.quiz.index));assert.notEqual(again.quiz.index,cancelled);assert.equal(again.quiz.seconds,120);
 const distinct=await call('login',{},user+'-b');assert.equal(distinct.total,0);
-console.log('PASS: local Cloudflare Worker HTTP API, D1 persistence, quiz cycle, separate learner, badges, and relaxed timer');
+console.log('PASS: local Worker HTTP API, D1 persistence, fresh cancellation, skip/revisit, saved answers, no hints until explicit submission, rewards and relaxed timer');
