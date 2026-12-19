@@ -1,0 +1,88 @@
+# BrightSteps — Maths & English
+
+BrightSteps is a responsive, username-only learning platform for Years 1–10. It provides 3,000 generated, distinct-in-bank question prompts for each year/subject combination (60,000 items across 20 banks), timed practice, 70% goals, supportive feedback, revision explanations, non-repeating bank cycles, progress and stickers.
+
+## Architecture
+
+- React and Vite static frontend; Cloudflare Worker API at `/api/quiz`.
+- Cloudflare D1 (`DB` binding) stores pseudonyms, learning progress, quiz history, active questions and reward milestones.
+- Stable per-bank question generation, no external AI service or API key needed.
+- Original design and quiz logic from the live BrightSteps site. This standalone version removes dependency on the ChatGPT Sites runtime.
+- England's National Curriculum is the starting point, not a teacher-certified assessment. See [CURRICULUM.md](CURRICULUM.md).
+
+## Requirements
+
+Node.js 22.13+ (Node 24 recommended), npm, Git, an existing GitHub repository and your Cloudflare account. Wrangler is pinned in the lockfile. No paid add-on is required by the code; Cloudflare usage limits and account-specific pricing still apply. Review your plan before making the service available at scale.
+
+## Local development
+
+From the project root:
+
+```sh
+npm ci
+npm test
+npm run typecheck
+npm run build
+npm run db:local
+npm run dev
+```
+
+Open the local URL printed by Wrangler (usually http://localhost:8787).
+To run the HTTP integration test against the development server, use a second terminal: `npm run test:local`. It creates disposable pseudonymous test profiles in the local database; don't run it against the public deployment.
+
+## GitHub
+
+The public source repository is [olaleso/BrightSteps](https://github.com/olaleso/BrightSteps). Clone it:
+
+```sh
+git clone https://github.com/olaleso/BrightSteps.git
+cd BrightSteps
+npm ci
+```
+
+Authenticate through your own GitHub credential manager/browser for changes you wish to push. Never put credentials in a remote URL or commit tokens, local database files or learner data. The source is public, including question templates and expected answers; the app is intended for low-stakes practice, not secure examinations.
+
+## Deploy to Cloudflare (first time)
+
+```sh
+npx wrangler login
+npx wrangler whoami
+npx wrangler d1 create brightsteps_db
+```
+
+Choose the intended Cloudflare account if asked. If the database already exists, use `npx wrangler d1 list` and check the existing database. Do not create a second database accidentally.
+
+Copy the actual database UUID returned by Wrangler, configure it, and apply the included migration:
+
+```sh
+npm run configure:d1 -- YOUR_ACTUAL_DATABASE_UUID
+npm run db:remote
+npm run deploy
+```
+
+The configuration script updates `wrangler.jsonc`. The deployed Worker is `brightsteps-learning`; Wrangler prints its public workers.dev URL. Check login, starting a quiz, answering and signing out/signing back in. If the target account already has a Worker called brightsteps-learning, confirm it is the correct Worker before deploying.
+
+Commit the D1 configuration to GitHub (the UUID is a resource identifier, not a credential):
+
+```sh
+git add wrangler.jsonc
+git commit -m "Bind BrightSteps production D1 database"
+git push origin main
+```
+
+## Automatic deployments (optional)
+
+After the first successful deployment, connect the Worker to the GitHub repository in Cloudflare's Workers & Pages dashboard using Workers Builds. Use main as production branch, project root as root directory, `npm run build` as the build command, and `npx wrangler deploy` as the deploy command. Ensure the configured production database binding is committed. Install dependencies with the lockfile; the dashboard normally does this automatically. Keep secrets in Cloudflare, not Git.
+
+Database schema changes should be added as new migration files and applied with `npm run db:remote` before a matching Worker release. Never delete/reapply previous production migrations or apply a change against the wrong database.
+
+## Privacy, content and migration
+
+Use fictional, unguessable pseudonyms and do not enter names, emails, school information or dates of birth. Anyone who knows a nickname can retrieve its progress; user-nickname-only is not account authentication. Before widespread school use, implement stronger pseudonymous access, abuse protection, data retention/deletion and a child-facing privacy policy, and have teachers review the generated items.
+
+No live student records are included in this source export. The new D1 database starts empty. Keep the existing ChatGPT Sites deployment online until you are ready to announce the replacement. Existing progress can only be transferred through a separate authorised data export/import, if supported.
+
+Verified: full 60,000-item validation, quiz scoring and non-repetition, TypeScript, Vite build, Wrangler dry-run, D1 migrations and local HTTP integration covering login, a complete quiz, review, rewards, account isolation and resumed progress.
+
+### Version 1.1.0: stronger questions
+The 20 banks have been regenerated with a challenging year-specific progression and 15% fluency, 55% reasoning, 30% stretch. Existing scores and rewards are preserved; in-progress legacy quizzes finish with the original bank. New attempts start the new no-repeat cycle. No database migration is required when upgrading from 1.0.0.
