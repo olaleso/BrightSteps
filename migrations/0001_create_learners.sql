@@ -1,4 +1,4 @@
-CREATE TABLE `learners` (
+CREATE TABLE IF NOT EXISTS `learners` (
 	`username` text PRIMARY KEY NOT NULL,
 	`state` text NOT NULL,
 	`revision` integer DEFAULT 0 NOT NULL,
