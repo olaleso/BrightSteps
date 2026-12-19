@@ -86,3 +86,10 @@ Verified: full 60,000-item validation, quiz scoring and non-repetition, TypeScri
 
 ### Version 1.1.0: stronger questions
 The 20 banks have been regenerated with a challenging year-specific progression and 15% fluency, 55% reasoning, 30% stretch. Existing scores and rewards are preserved; in-progress legacy quizzes finish with the original bank. New attempts start the new no-repeat cycle. No database migration is required when upgrading from 1.0.0.
+
+
+### Quiz navigation and final review
+- Cancel quiz permanently ends only the unfinished attempt, not previous scores or stickers. Questions already presented remain in the per-year/subject rotation; only a fully seen bank starts a new cycle.
+- Previous and numbered question buttons revisit questions already presented. Unanswered questions can be skipped and revisited while their own saved time allowance remains. Choices are saved immediately and can be changed until their time expires.
+- The final review pauses the active question timer, lists answered/skipped/expired questions, and requires explicit submission. No answer marking, solution hints or topic clues are provided during a quiz; explanations appear in the missed-question review after submitting.
+- Existing active records are converted automatically without a D1 schema change. Previously marked answers from the old interface are retained and locked because their explanations were already displayed. Refresh any browser tab still running the old frontend after deploying.

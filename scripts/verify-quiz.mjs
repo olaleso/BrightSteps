@@ -11,7 +11,7 @@ try{
   await writeFile(join(dir,name+'.mjs'),ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
  }
  const {getBank,BANK_SIZE}=await import(pathToFileURL(join(dir,'bank.mjs')));
- const {empty,start,answer,next,view}=await import(pathToFileURL(join(dir,'quiz.mjs')));
+ const {empty,start,answer,navigate,pause,cancel,submitQuiz,view}=await import(pathToFileURL(join(dir,'quiz.mjs')));
  let total=0;
  for(let year=1;year<=10;year++)for(const subject of ['maths','english']){
   const bank=getBank(year,subject);assert.equal(bank.length,3000);assert.equal(new Set(bank.map(x=>x.id)).size,3000);assert.equal(new Set(bank.map(x=>x.prompt)).size,3000);
@@ -19,31 +19,78 @@ try{
   const counts=Object.fromEntries(['fluency','reasoning','stretch'].map(d=>[d,bank.filter(x=>x.difficulty===d).length]));assert.deepEqual(counts,{fluency:450,reasoning:1650,stretch:900});const old=new Set(getBank(year,subject,1).map(q=>q.prompt));assert(!bank.some(q=>old.has(q.prompt)));console.log(year,subject,counts,new Set(bank.map(q=>q.topic)).size+' topics');
  }
  assert.equal(total,60000);
- const state=empty(), settings={year:3,subject:'maths',amount:100,relaxed:false},bank=getBank(3,'maths');
+ const state=empty(),settings={year:3,subject:'maths',amount:100,relaxed:false},bank=getBank(3,'maths');
  const seen=new Set();let now=Date.now();
- for(let a=0;a<30;a++){
+ for(let attempt=0;attempt<30;attempt++){
   start(state,settings,now);
-  for(let i=0;i<100;i++){
-   const q=state.active, index=q.current;
-   assert(!seen.has(index),'Question repeated before exhaustion');
-   seen.add(index);answer(state,q.id,index,bank[index].answer,now+10);
-   if(state.active)next(state,q.id,now+=20);
+  for(let position=1;position<=100;position++){
+   const q=view(state,'test',now).quiz;
+   assert(!seen.has(q.index),'Question repeated before exhaustion');seen.add(q.index);
+   assert.equal(q.position,position);assert(!('feedback' in q));assert(!('answer' in q.question));assert(!('explanation' in q.question));
+   answer(state,q.id,q.index,bank[q.index].answer,now+10);
+   if(position<100)navigate(state,q.id,position+1,now+=20,q.index);
   }
+  assert(state.active,'Quiz must not submit automatically');
+  submitQuiz(state,state.active.id,now+=20);
  }
  assert.equal(seen.size,BANK_SIZE);assert.equal(state.total,30);assert.equal(state.latest.score,100);assert.ok(state.badges.includes('perfect'));
- start(state,{...settings,amount:20},now);assert.equal(state.seen['v2:3-maths'].length,0);
- const first=state.active;answer(state,first.id,first.current,bank[first.current].answer,first.deadline+5000);
- assert.equal(state.active.answers[0].timeout,true);assert.equal(state.active.answers[0].correct,false);assert.ok(view(state,'test').quiz.feedback.timeout);
- const legacy=empty();const legacyBank=getBank(3,'maths',1);
- legacy.active={id:'old-quiz',settings:{...settings,amount:20},answers:[],current:10,deadline:now+75000,waiting:false,started:now};
- const legacyView=view(legacy,'legacy');assert.equal(legacyView.quiz.question.prompt,legacyBank[10].prompt);assert.equal(legacyView.quiz.seconds,75);
- answer(legacy,'old-quiz',10,legacyBank[10].answer,now+10);assert.equal(legacy.active.answers[0].correct,true);assert.deepEqual(legacy.seen['3-maths'],[10]);
- for(let i=1;i<20;i++){next(legacy,'old-quiz',now+=20);const q=legacy.active;answer(legacy,'old-quiz',q.current,legacyBank[q.current].answer,now+10);}
- assert.equal(legacy.latest.score,100);start(legacy,{...settings,amount:20},now);assert.equal(legacy.active.bankVersion,2);assert.equal(legacy.total,1);
- const mixed=empty(), tenBank=getBank(10,'maths');start(mixed,{year:10,subject:'maths',amount:20,relaxed:false},now);const tierCounts={fluency:0,reasoning:0,stretch:0};
- assert.equal(view(mixed,'test').quiz.seconds,180);
- for(let i=0;i<20;i++){const q=mixed.active;const item=tenBank[q.current];tierCounts[item.difficulty]++;answer(mixed,q.id,q.current,item.answer,now+1);if(mixed.active)next(mixed,q.id,now+=2);}
- assert.deepEqual(tierCounts,{fluency:3,reasoning:11,stretch:6});assert.equal(mixed.latest.score,100);
+ start(state,{...settings,amount:20},now);assert.equal(state.seen['v2:3-maths'].length,1);
+ let q=view(state,'test',now).quiz;
+ answer(state,q.id,q.index,bank[q.index].answer,now+10);
+ const oldIndex=q.index,oldId=q.id;cancel(state,oldId);
+ assert.equal(state.active,null);assert.equal(state.total,30);
+ start(state,{...settings,amount:20},now+=100);q=view(state,'test',now).quiz;
+ assert.notEqual(q.index,oldIndex);assert.notEqual(q.id,oldId);
+ cancel(state,oldId);assert.equal(state.active.id,q.id,'Stale cancel cannot affect a new quiz');
+ // Cancel even before answering, and replace directly from the dashboard.
+ const cancelled=new Set([oldIndex,q.index]);
+ cancel(state,q.id);start(state,{...settings,amount:20},now+=100);q=view(state,'test',now).quiz;assert(!cancelled.has(q.index));cancelled.add(q.index);
+ start(state,{...settings,amount:20},now+=100,q.id);q=view(state,'test',now).quiz;assert(!cancelled.has(q.index));
+ // Skipping preserves the question and remaining time. A selected answer is
+ // persisted without marking and may be changed while time remains.
+ const id=q.id,first=q.index,firstPrompt=q.question.prompt;
+ navigate(state,id,2,now+=20000,first);q=view(state,'test',now).quiz;
+ assert.equal(q.questions[0].status,'skipped');assert.equal(q.answered,0);assert.notEqual(q.index,first);
+ const second=q.index;
+ answer(state,id,second,bank[second].answer,now+=1000);
+ assert.equal(view(state,'test',now).quiz.answered,1);
+ navigate(state,id,1,now+=1000,second);q=view(state,'test',now).quiz;
+ assert.equal(q.index,first);assert.equal(q.question.prompt,firstPrompt);assert.equal(q.remainingMs,70000);
+ answer(state,id,first,(bank[first].answer+1)%4,now+=10);
+ answer(state,id,first,bank[first].answer,now+=10);
+ assert.equal(view(state,'test',now).quiz.answered,2);
+ navigate(state,id,2,now+=10,first);q=view(state,'test',now).quiz;assert.equal(q.selected,bank[second].answer);
+ pause(state,id,now+=1000,second);const paused=view(state,'test',now).quiz;
+ assert.equal(paused.paused,true);assert.equal(view(state,'test',now+60000).quiz.remainingMs,paused.remainingMs);
+ navigate(state,id,2,now+=60000,second);q=view(state,'test',now).quiz;
+ assert.equal(q.remainingMs,paused.remainingMs);
+ navigate(state,id,3,now+=1,second);q=view(state,'test',now).quiz;
+ answer(state,id,q.index,bank[q.index].answer,q.deadline+1);
+ assert.equal(view(state,'test',q.deadline+1).quiz.expired,true);
+ assert.equal(view(state,'test',q.deadline+1).quiz.selected,null);
+ now+=100000;
+ submitQuiz(state,id,now);assert(state.active,'Cannot submit before every question has been visited');
+ for(let position=4;position<=20;position++){
+  navigate(state,id,position,now+=1);q=view(state,'test',now).quiz;
+  assert(!('answer' in q.question));assert(!('explanation' in q.question));
+  if(position!==4)answer(state,id,q.index,bank[q.index].answer,now+=1);
+ }
+ assert.equal(state.total,30);q=view(state,'test',now).quiz;assert.equal(q.answered,18);
+ pause(state,id,now);assert.equal(view(state,'test',now).quiz.paused,true);
+ submitQuiz(state,id,now+=1);assert.equal(state.latest.score,90);assert.equal(state.latest.review.length,2);assert(state.latest.review.every(x=>x.explanation&&x.correct));
+ submitQuiz(state,id,now);assert.equal(state.total,31,'Submission is idempotent');
+ // Migrate an already-active quiz without changing bank, preserved responses,
+ // or revealing solutions. Older marked answers remain locked.
+ const legacy=empty(),legacyBank=getBank(3,'maths',1);
+ legacy.active={id:'old-quiz',settings:{...settings,amount:20},answers:[{index:5,choice:legacyBank[5].answer,correct:true,timeout:false}],current:10,deadline:now+75000,waiting:false,started:now};
+ const legacyView=view(legacy,'legacy',now).quiz;assert.equal(legacyView.question.prompt,legacyBank[10].prompt);assert.equal(legacyView.seconds,75);assert.equal(legacyView.answered,1);assert.deepEqual(legacy.seen['3-maths'],[10]);
+ answer(legacy,'old-quiz',10,legacyBank[10].answer,now+10);
+ for(let i=3;i<=20;i++){navigate(legacy,'old-quiz',i,now+=20);const q=view(legacy,'test',now).quiz;answer(legacy,q.id,q.index,legacyBank[q.index].answer,now+1);}
+ submitQuiz(legacy,'old-quiz',now);assert.equal(legacy.latest.score,100);start(legacy,{...settings,amount:20},now);assert.equal(legacy.active.bankVersion,2);assert.equal(legacy.total,1);
+ const mixed=empty(),tenBank=getBank(10,'maths');start(mixed,{year:10,subject:'maths',amount:20,relaxed:false},now);const tierCounts={fluency:0,reasoning:0,stretch:0};
+ assert.equal(view(mixed,'test',now).quiz.seconds,180);
+ for(let i=1;i<=20;i++){const q=view(mixed,'test',now).quiz;const item=tenBank[q.index];tierCounts[item.difficulty]++;answer(mixed,q.id,q.index,item.answer,now+1);if(i<20)navigate(mixed,q.id,i+1,now+=2);}
+ submitQuiz(mixed,mixed.active.id,now);assert.deepEqual(tierCounts,{fluency:3,reasoning:11,stretch:6});assert.equal(mixed.latest.score,100);
  const independent=empty();assert.equal(Object.keys(independent.seen).length,0);
- console.log('PASS: 60,000 unique items within 20 banks; valid options; full 3,000-question cycle; scoring, achievements, timing, restart, version migration and challenge mix.');
+ console.log('PASS: 60,000 unique items; 3,000-question cycle; fresh cancellation/replacement; skip/revisit, preserved timers and choices; explicit submission and post-submit review; scoring, badges, legacy migration and difficulty mix.');
 }finally{await rm(dir,{recursive:true,force:true})}
