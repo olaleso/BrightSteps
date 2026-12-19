@@ -15,8 +15,13 @@
     {
       "binding": "DB",
       "database_name": "brightsteps_db",
-      "database_id": "6233dd2d-1f6b-421b-9df4-06542a59f570",
+      "database_id": "e251b6a8-7183-4219-87b7-5280f4e405cb",
       "migrations_dir": "migrations"
+    },
+    {
+      "binding": "brightsteps_db",
+      "database_name": "brightsteps_db",
+      "database_id": "e251b6a8-7183-4219-87b7-5280f4e405cb"
     }
   ],
   "observability": {
