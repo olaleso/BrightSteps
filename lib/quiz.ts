@@ -1,4 +1,5 @@
-import { BANK_SIZE,getBank,questionSeconds,type Subject,type Question } from './bank';
+import {tierPattern} from './curriculum-v3';
+import { BANK_SIZE,BANK_VERSION,getBank,questionSeconds,type Subject,type Question } from './bank';
 export type Settings={year:number;subject:Subject;amount:number;relaxed:boolean};
 type LegacyAnswer={index:number;choice:number|null;correct:boolean;timeout:boolean};
 type LegacyActive={id:string;settings:Settings;answers:LegacyAnswer[];current:number;deadline:number;waiting:boolean;started:number;bankVersion?:number};
@@ -8,22 +9,22 @@ type Summary={id:string;year:number;subject:Subject;amount:number;correct:number
 type Result=Summary&{review:{prompt:string;correct:string;selected:string|null;explanation:string;topic:string}[]};
 export type Learner={seen:Record<string,number[]>;active:Active|LegacyActive|null;recent:Summary[];latest:Result|null;total:number;correctTotal:number;badges:string[]};
 export const empty=():Learner=>({seen:{},active:null,recent:[],latest:null,total:0,correctTotal:0,badges:[]});
-const key=(s:Settings,version=2)=>(version===1?'':'v2:')+s.year+'-'+s.subject;
-const seconds=(s:Settings,version=2)=>questionSeconds(s.year,s.subject,version)*(s.relaxed?2:1);
+const key=(s:Settings,version=BANK_VERSION)=>(version===1?'':'v'+version+':')+s.year+'-'+s.subject;
+const seconds=(s:Settings,version=BANK_VERSION)=>questionSeconds(s.year,s.subject,version)*(s.relaxed?2:1);
 const markSeen=(state:Learner,s:Settings,version:number,index:number)=>{
  const k=key(s,version);const seen=state.seen[k]??(state.seen[k]=[]);
  if(!seen.includes(index))seen.push(index);
 };
 // Record a question when it is served, not when it is answered. Cancelling a
 // quiz cannot reset this history, even if the learner never selected an answer.
-function allocate(state:Learner,settings:Settings,slots:Slot[],version=2):Slot{
+function allocate(state:Learner,settings:Settings,slots:Slot[],version=BANK_VERSION):Slot{
  const k=key(settings,version);
  if((state.seen[k]?.length??0)>=BANK_SIZE)state.seen[k]=[];
  const excluded=new Set([...(state.seen[k]||[]),...slots.map(a=>a.index)]);
  const available=Array.from({length:BANK_SIZE},(_,i)=>i).filter(i=>!excluded.has(i));
  if(!available.length)throw Error('No question available');
- const pattern=['reasoning','fluency','reasoning','stretch','reasoning','stretch','reasoning','reasoning','fluency','stretch','reasoning','stretch','reasoning','reasoning','stretch','fluency','reasoning','stretch','reasoning','reasoning'];
- const bank=version===2?getBank(settings.year,settings.subject,version):null;
+ const pattern=version===3?tierPattern(settings.year):['reasoning','fluency','reasoning','stretch','reasoning','stretch','reasoning','reasoning','fluency','stretch','reasoning','stretch','reasoning','reasoning','stretch','fluency','reasoning','stretch','reasoning','reasoning'];
+ const bank=version>=2?getBank(settings.year,settings.subject,version):null;
  const preferred=bank?available.filter(i=>bank[i].difficulty===pattern[slots.length%20]):available;
  const pool=preferred.length?preferred:available;
  const recentTopics=new Set(bank?slots.slice(-4).map(a=>bank[a.index].topic):[]);
@@ -59,7 +60,7 @@ export function start(state:Learner,settings:Settings,now=Date.now(),replaceId?:
  if(existing&&existing.id!==replaceId)return;
  if(replaceId&&!existing)return; // stale replacement request must not restart another quiz
  const slot=allocate(state,settings,[]);
- state.active={id:crypto.randomUUID(),settings,slots:[slot],cursor:0,deadline:now+slot.remainingMs,started:now,bankVersion:2};
+ state.active={id:crypto.randomUUID(),settings,slots:[slot],cursor:0,deadline:now+slot.remainingMs,started:now,bankVersion:BANK_VERSION};
 }
 export function cancel(state:Learner,id:string){
  const a=current(state);if(a?.id===id)state.active=null;
@@ -106,6 +107,6 @@ export function view(state:Learner,username:string,now=Date.now()){
   const budget=remaining(a,now);
   quiz={id:a.id,settings:a.settings,index:slot.index,position:a.cursor+1,answered:a.slots.filter(x=>x.choice!==null).length,visited:a.slots.length,deadline:a.deadline,remainingMs:budget,seconds:seconds(a.settings,a.bankVersion),question:sanitiseQuestion(q),selected:slot.choice,expired:budget<=0,paused:a.deadline===0&&budget>0,questions:a.slots.map((x,i)=>({position:i+1,status:x.choice!==null?'answered':(i===a.cursor?budget:x.remainingMs)<=0?'expired':'skipped'}))};
  }
- return {username,quiz,recent:state.recent,latest:state.latest,total:state.total,correctTotal:state.correctTotal,badges:state.badges,seen:Object.fromEntries(Object.entries(state.seen).filter(([k])=>k.startsWith("v2:")).map(([k,v])=>[k.slice(3),v.length]))};
+ return {username,quiz,recent:state.recent,latest:state.latest,total:state.total,correctTotal:state.correctTotal,badges:state.badges,seen:Object.fromEntries(Object.entries(state.seen).filter(([k])=>k.startsWith("v"+BANK_VERSION+":")).map(([k,v])=>[k.slice(3),v.length]))};
 }
 export type View=ReturnType<typeof view>;

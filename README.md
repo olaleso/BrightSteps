@@ -1,6 +1,6 @@
 # BrightSteps — Maths & English
 
-BrightSteps is a responsive, username-only learning platform for Years 1–10. It provides 3,000 generated, distinct-in-bank question prompts for each year/subject combination (60,000 items across 20 banks), timed practice, 70% goals, supportive feedback, revision explanations, non-repeating bank cycles, progress and stickers.
+BrightSteps is a responsive, username-only learning platform for Years 1–11. It provides 3,000 generated, distinct-in-bank question prompts for each year/subject combination (66,000 items across 22 banks), timed practice, 70% goals, supportive feedback, revision explanations, non-repeating bank cycles, progress and stickers.
 
 ## Architecture
 
@@ -93,3 +93,15 @@ The 20 banks have been regenerated with a challenging year-specific progression 
 - Previous and numbered question buttons revisit questions already presented. Unanswered questions can be skipped and revisited while their own saved time allowance remains. Choices are saved immediately and can be changed until their time expires.
 - The final review pauses the active question timer, lists answered/skipped/expired questions, and requires explicit submission. No answer marking, solution hints or topic clues are provided during a quiz; explanations appear in the missed-question review after submitting.
 - Existing active records are converted automatically without a D1 schema change. Previously marked answers from the old interface are retained and locked because their explanations were already displayed. Refresh any browser tab still running the old frontend after deploying.
+
+
+### Version 1.2.0: age-calibrated practice and Year 11
+
+- 22 version-3 banks, 3,000 generated prompts per year and subject.
+- Years 1–2: 60% fluency, 30% reasoning, 10% stretch; shorter questions, visual counting, shapes, money, time, measurement, sharing, phonics and early reading. Years 3–4: 45/40/15; Years 5–6: 35/45/20; Years 7–9: 30/45/25; Years 10–11: 25/45/30.
+- Year 11 adds GCSE-style maths (including probability, completing the square, proportion, surds and similarity) and English language/reading analysis and evaluation. No claim of official exam-board coverage or separate Foundation/Higher exam papers.
+- Accessible native-dialog confirmations replace browser confirm popups for leaving, restarting and submitting quizzes. An expiry dialog offers continuation. Timers continue while an active-question dialog is open.
+- Existing version-1 and version-2 active quizzes still resolve their original questions and use their own history. New quizzes start the version-3 cycle; previously completed results and badges are retained. A familiar prompt may appear in the new bank, while no question ID repeats within a version-3 bank cycle.
+- No new subjects or database schema changes.
+
+Verify locally with `npm ci`, `npm test`, `npm run typecheck`, `npm run build`, `npx wrangler deploy --dry-run`, and the local D1 integration test. Teacher review remains recommended; generated variants are not independently authored examination items.

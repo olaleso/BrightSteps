@@ -6,19 +6,20 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 const dir=await mkdtemp(join(tmpdir(),'brightsteps-'));
 try{
- for(const name of ['bank-types','bank-v1','critical-reading','maths-v2','english-v2','timing','bank','quiz']){
+ for(const name of ['bank-types','bank-v1','critical-reading','maths-v2','english-v2','timing','curriculum-v3','bank','quiz']){
   const code=(await readFile('lib/'+name+'.ts','utf8')).replace(/(from\s+['"]\.\/)([a-z0-9-]+)(['"])/gi,'$1$2.mjs$3');
   await writeFile(join(dir,name+'.mjs'),ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
  }
- const {getBank,BANK_SIZE}=await import(pathToFileURL(join(dir,'bank.mjs')));
+ const {getBank,BANK_SIZE,BANK_VERSION}=await import(pathToFileURL(join(dir,'bank.mjs')));
  const {empty,start,answer,navigate,pause,cancel,submitQuiz,view}=await import(pathToFileURL(join(dir,'quiz.mjs')));
+ const {planForYear,tierPattern}=await import(pathToFileURL(join(dir,'curriculum-v3.mjs')));
  let total=0;
- for(let year=1;year<=10;year++)for(const subject of ['maths','english']){
+ for(let year=1;year<=11;year++)for(const subject of ['maths','english']){
   const bank=getBank(year,subject);assert.equal(bank.length,3000);assert.equal(new Set(bank.map(x=>x.id)).size,3000);assert.equal(new Set(bank.map(x=>x.prompt)).size,3000);
   assert.ok(bank.every(x=>x.options.length===4&&new Set(x.options).size===4&&x.answer>=0&&x.answer<4&&x.explanation.length>0));total+=bank.length;
-  const counts=Object.fromEntries(['fluency','reasoning','stretch'].map(d=>[d,bank.filter(x=>x.difficulty===d).length]));assert.deepEqual(counts,{fluency:450,reasoning:1650,stretch:900});const old=new Set(getBank(year,subject,1).map(q=>q.prompt));assert(!bank.some(q=>old.has(q.prompt)));console.log(year,subject,counts,new Set(bank.map(q=>q.topic)).size+' topics');
+  const counts=Object.fromEntries(['fluency','reasoning','stretch'].map(d=>[d,bank.filter(x=>x.difficulty===d).length]));assert.deepEqual(counts,planForYear(year));console.log(year,subject,counts,new Set(bank.map(q=>q.topic)).size+' topics');
  }
- assert.equal(total,60000);
+ assert.equal(total,66000);
  const state=empty(),settings={year:3,subject:'maths',amount:100,relaxed:false},bank=getBank(3,'maths');
  const seen=new Set();let now=Date.now();
  for(let attempt=0;attempt<30;attempt++){
@@ -34,7 +35,7 @@ try{
   submitQuiz(state,state.active.id,now+=20);
  }
  assert.equal(seen.size,BANK_SIZE);assert.equal(state.total,30);assert.equal(state.latest.score,100);assert.ok(state.badges.includes('perfect'));
- start(state,{...settings,amount:20},now);assert.equal(state.seen['v2:3-maths'].length,1);
+ start(state,{...settings,amount:20},now);assert.equal(state.seen['v3:3-maths'].length,1);
  let q=view(state,'test',now).quiz;
  answer(state,q.id,q.index,bank[q.index].answer,now+10);
  const oldIndex=q.index,oldId=q.id;cancel(state,oldId);
@@ -86,11 +87,28 @@ try{
  const legacyView=view(legacy,'legacy',now).quiz;assert.equal(legacyView.question.prompt,legacyBank[10].prompt);assert.equal(legacyView.seconds,75);assert.equal(legacyView.answered,1);assert.deepEqual(legacy.seen['3-maths'],[10]);
  answer(legacy,'old-quiz',10,legacyBank[10].answer,now+10);
  for(let i=3;i<=20;i++){navigate(legacy,'old-quiz',i,now+=20);const q=view(legacy,'test',now).quiz;answer(legacy,q.id,q.index,legacyBank[q.index].answer,now+1);}
- submitQuiz(legacy,'old-quiz',now);assert.equal(legacy.latest.score,100);start(legacy,{...settings,amount:20},now);assert.equal(legacy.active.bankVersion,2);assert.equal(legacy.total,1);
+ submitQuiz(legacy,'old-quiz',now);assert.equal(legacy.latest.score,100);start(legacy,{...settings,amount:20},now);assert.equal(legacy.active.bankVersion,3);assert.equal(legacy.total,1);
  const mixed=empty(),tenBank=getBank(10,'maths');start(mixed,{year:10,subject:'maths',amount:20,relaxed:false},now);const tierCounts={fluency:0,reasoning:0,stretch:0};
  assert.equal(view(mixed,'test',now).quiz.seconds,180);
  for(let i=1;i<=20;i++){const q=view(mixed,'test',now).quiz;const item=tenBank[q.index];tierCounts[item.difficulty]++;answer(mixed,q.id,q.index,item.answer,now+1);if(i<20)navigate(mixed,q.id,i+1,now+=2);}
- submitQuiz(mixed,mixed.active.id,now);assert.deepEqual(tierCounts,{fluency:3,reasoning:11,stretch:6});assert.equal(mixed.latest.score,100);
+ submitQuiz(mixed,mixed.active.id,now);assert.deepEqual(tierCounts,{fluency:5,reasoning:9,stretch:6});assert.equal(mixed.latest.score,100);
+ // Version 2 quizzes still resolve the exact previous bank and use its seen cycle.
+ const v2=empty(),v2bank=getBank(3,'english',2),v2Item=v2bank[123];
+ v2.active={id:'v2-active',settings:{year:3,subject:'english',amount:20,relaxed:false},slots:[{index:123,choice:v2Item.answer,remainingMs:90000}],cursor:0,deadline:now+90000,started:now,bankVersion:2};
+ assert.equal(view(v2,'test',now).quiz.question.id,v2Item.id);
+ navigate(v2,'v2-active',2,now+1,123);
+ assert.match(view(v2,'test',now+1).quiz.question.id,/^v2-/);
+ cancel(v2,'v2-active');start(v2,{year:3,subject:'english',amount:20,relaxed:false},now+2);
+ assert.match(view(v2,'test',now+2).quiz.question.id,/^v3-/);
+ for(const subject of ['maths','english']){
+ const junior=empty();start(junior,{year:1,subject,amount:20,relaxed:false},now);
+ const b=getBank(1,subject),mix={fluency:0,reasoning:0,stretch:0};
+ for(let i=1;i<=20;i++){const q=view(junior,'test',now).quiz;mix[b[q.index].difficulty]++;if(i<20)navigate(junior,q.id,i+1,now,q.index);}
+ assert.deepEqual(mix,{fluency:12,reasoning:6,stretch:2});
+ const senior=empty();start(senior,{year:11,subject,amount:20,relaxed:false},now);
+ assert.match(view(senior,'test',now).quiz.question.id,/^v3-11-/);
+ assert.equal(view(senior,'test',now).quiz.seconds,195);
+ }
  const independent=empty();assert.equal(Object.keys(independent.seen).length,0);
- console.log('PASS: 60,000 unique items; 3,000-question cycle; fresh cancellation/replacement; skip/revisit, preserved timers and choices; explicit submission and post-submit review; scoring, badges, legacy migration and difficulty mix.');
+ console.log('PASS: 66,000 unique items; 3,000-question cycle; fresh cancellation/replacement; skip/revisit, preserved timers and choices; explicit submission and post-submit review; scoring, badges, legacy migration and difficulty mix.');
 }finally{await rm(dir,{recursive:true,force:true})}

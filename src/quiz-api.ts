@@ -20,7 +20,7 @@ export async function handleQuiz(req:Request, db:D1Database){
    if(action==='login'||action==='status')return send(view(state,username,now));
    if(action==='start'){
     const s=body.settings as Settings;
-    if(!s||!Number.isInteger(s.year)||s.year<1||s.year>10||!['maths','english'].includes(s.subject)||![20,50,100].includes(s.amount))return send({error:'Choose a year, subject and quiz length.'},400);
+    if(!s||!Number.isInteger(s.year)||s.year<1||s.year>11||!['maths','english'].includes(s.subject)||![20,50,100].includes(s.amount))return send({error:'Choose a year, subject and quiz length.'},400);
     if(body.replaceId!==undefined&&typeof body.replaceId!=='string')return send({error:'Quiz not found.'},400);
     if(state.active&&body.replaceId!==undefined&&state.active.id!==body.replaceId)return send({error:'A different quiz is already open. Please sign in again.'},409);
     start(state,{year:s.year,subject:s.subject,amount:s.amount,relaxed:s.relaxed===true},now,body.replaceId as string|undefined);

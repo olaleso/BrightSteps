@@ -9,3 +9,24 @@
 .question-navigator{margin-top:18px;background:#fff;border:1px solid var(--border);border-radius:20px;padding:20px 24px;box-shadow:var(--shadow)}.navigator-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}.navigator-head h2{font-size:1.1rem}.navigator-head>span{font-size:.83rem;color:var(--muted)}.question-numbers{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:7px}.question-number{height:42px;border:1.5px solid var(--border);border-radius:10px;background:#f3f5f4;color:#687b74;font-weight:750;font-size:.9rem}.question-number.answered,.navigator-legend i.answered{background:#dff3eb;border-color:#90c9b5;color:#14665b}.question-number.skipped,.navigator-legend i.skipped{background:#fff3df;border-color:#e7c48a;color:#986611}.question-number.expired,.navigator-legend i.expired{background:#e7e9ed;border-color:#c1c6cf;color:#555f70}.question-number.current{outline:2px solid var(--teal);outline-offset:1px}.question-number:disabled{opacity:.55}.question-number:not(:disabled):hover{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}.navigator-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:15px;font-size:.78rem;color:var(--muted)}.navigator-legend span{display:flex;gap:5px;align-items:center}.navigator-legend i{display:block;width:13px;height:13px;border:1px solid;border-radius:4px}.review-return{margin-top:17px;width:100%;font-size:.94rem}.review-heading h1{margin:6px 0 10px}.review-heading p{margin-bottom:24px;line-height:1.5}.review-numbers{margin-bottom:18px}.submit-note{text-align:center;font-size:.83rem;margin-top:20px;color:var(--muted)}
 @media(max-width:700px){.resume-actions{width:100%}.resume-actions .primary,.resume-actions .secondary{flex:1;width:auto}.quiz-actions .secondary,.quiz-actions .primary{min-height:48px;padding:11px 13px;font-size:.86rem}.question-navigator{padding:16px}.question-numbers{grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:6px}.question-number{height:38px}.navigator-head h2{font-size:1rem}}
 .inline-kicker{margin-top:0}.question-meta+.question-card h1{margin-top:16px}.question-card .question-meta+h1{margin-top:20px}
+
+/* Accessible branded confirmation dialog. Native showModal traps focus. */
+.quiz-dialog{border:0;border-radius:24px;padding:0;width:min(440px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;color:#173b34;background:#fff;box-shadow:0 24px 80px #0a302b42}
+.quiz-dialog::backdrop{background:rgba(12,38,32,.56);backdrop-filter:blur(3px)}
+.quiz-dialog-content{position:relative;padding:30px;text-align:center}
+.dialog-close{position:absolute;top:13px;right:16px;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:#f1f5f3;color:#52706a;font-size:27px;cursor:pointer}
+.dialog-emblem{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 15px;background:#fff1db;border-radius:50%;color:#aa6c13}
+.dialog-emblem.submit-emblem{background:#e4f6ee;color:#087565}
+.quiz-dialog h2{font-size:26px;line-height:1.2;margin:0 0 10px;font-weight:800}
+.quiz-dialog p{color:#5b736c;line-height:1.5;margin:0 0 20px}
+.dialog-progress{background:#eef7f4;border-radius:14px;padding:16px;text-align:left;margin:0 0 18px}
+.dialog-progress>div{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.dialog-progress b{color:#087565}.dialog-progress small{display:block;margin-top:5px;color:#5b736c}
+.dialog-progress progress{appearance:none;width:100%;height:9px;border:0;border-radius:20px;overflow:hidden;margin-top:12px;background:#d5e7e0}
+.dialog-progress progress::-webkit-progress-bar{background:#d5e7e0}.dialog-progress progress::-webkit-progress-value{background:#087565;border-radius:20px}.dialog-progress progress::-moz-progress-bar{background:#087565;border-radius:20px}
+.quiz-dialog .dialog-time{font-size:12px;margin:-6px 0 15px}
+.dialog-actions{display:grid;gap:10px}.dialog-actions button{min-height:46px;justify-content:center}
+.dialog-danger{border:1px solid #e8cbcb;border-radius:12px;background:#fff;font-weight:700;color:#b42318;cursor:pointer}
+.dialog-danger:hover{background:#fff4f4}.quiz-dialog button:focus-visible{outline:3px solid #76bcae;outline-offset:3px}
+@media(max-width:480px){.quiz-dialog-content{padding:26px 20px}.quiz-dialog h2{font-size:23px}.dialog-progress>div{font-size:12px}}
+.question-card h1,.review-list h3{white-space:pre-wrap;overflow-wrap:anywhere}

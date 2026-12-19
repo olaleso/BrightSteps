@@ -23,4 +23,16 @@ v=await call('submit',{id:v.quiz.id});assert.equal(v.total,1);assert.equal(v.lat
 const resumed=await call('login');assert.equal(resumed.total,1);assert.equal(resumed.seen['1-maths'],21);
 const again=await call('start',{settings:{...settings,relaxed:true}});assert(!encountered.has(again.quiz.index));assert.notEqual(again.quiz.index,cancelled);assert.equal(again.quiz.seconds,120);
 const distinct=await call('login',{},user+'-b');assert.equal(distinct.total,0);
+// Both Year 11 subjects must be accepted by the real Worker API.
+for(const subject of ['maths','english']){
+ const username=user+'-'+subject;
+ await call('login',{},username);
+ const senior=await call('start',{settings:{year:11,subject,amount:20,relaxed:false}},username);
+ assert.equal(senior.quiz.settings.year,11);assert.equal(senior.quiz.seconds,195);
+ assert.match(senior.quiz.question.id,/^v3-11-/);
+ assert.equal(senior.quiz.question.options.length,4);
+ await call('cancel',{id:senior.quiz.id},username);
+ const fresh=await call('start',{settings:{year:11,subject,amount:20,relaxed:false}},username);
+ assert.notEqual(fresh.quiz.index,senior.quiz.index);
+}
 console.log('PASS: local Worker HTTP API, D1 persistence, fresh cancellation, skip/revisit, saved answers, no hints until explicit submission, rewards and relaxed timer');
