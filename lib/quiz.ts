@@ -1,4 +1,5 @@
 import {tierPattern} from './curriculum-v3';
+import {quickHint} from './hints';
 import { BANK_SIZE,BANK_VERSION,getBank,questionSeconds,type Subject,type Question } from './bank';
 export type Settings={year:number;subject:Subject;amount:number;relaxed:boolean};
 type LegacyAnswer={index:number;choice:number|null;correct:boolean;timeout:boolean};
@@ -69,7 +70,7 @@ export function answer(state:Learner,id:string,index:number,choice:number|null,n
  const a=current(state);
  if(!a||a.id!==id||a.slots[a.cursor].index!==index||!a.deadline)return;
  if(remaining(a,now)<=0){freeze(a,now);return;}
- // A choice is saved immediately, but never marked or revealed before submission.
+ // Save the choice without marking it; view() supplies only a concept hint.
  a.slots[a.cursor].choice=choice;
 }
 export function navigate(state:Learner,id:string,position:number,now=Date.now(),expectedIndex?:number){
@@ -105,7 +106,7 @@ export function view(state:Learner,username:string,now=Date.now()){
  if(a){
   const slot=a.slots[a.cursor],q=getBank(a.settings.year,a.settings.subject,a.bankVersion)[slot.index];
   const budget=remaining(a,now);
-  quiz={id:a.id,settings:a.settings,index:slot.index,position:a.cursor+1,answered:a.slots.filter(x=>x.choice!==null).length,visited:a.slots.length,deadline:a.deadline,remainingMs:budget,seconds:seconds(a.settings,a.bankVersion),question:sanitiseQuestion(q),selected:slot.choice,expired:budget<=0,paused:a.deadline===0&&budget>0,questions:a.slots.map((x,i)=>({position:i+1,status:x.choice!==null?'answered':(i===a.cursor?budget:x.remainingMs)<=0?'expired':'skipped'}))};
+  quiz={id:a.id,settings:a.settings,index:slot.index,position:a.cursor+1,answered:a.slots.filter(x=>x.choice!==null).length,visited:a.slots.length,deadline:a.deadline,remainingMs:budget,seconds:seconds(a.settings,a.bankVersion),question:sanitiseQuestion(q),selected:slot.choice,hint:slot.choice===null?null:quickHint(q.topic,a.settings.subject),expired:budget<=0,paused:a.deadline===0&&budget>0,questions:a.slots.map((x,i)=>({position:i+1,status:x.choice!==null?'answered':(i===a.cursor?budget:x.remainingMs)<=0?'expired':'skipped'}))};
  }
  return {username,quiz,recent:state.recent,latest:state.latest,total:state.total,correctTotal:state.correctTotal,badges:state.badges,seen:Object.fromEntries(Object.entries(state.seen).filter(([k])=>k.startsWith("v"+BANK_VERSION+":")).map(([k,v])=>[k.slice(3),v.length]))};
 }

@@ -6,17 +6,19 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 const dir=await mkdtemp(join(tmpdir(),'brightsteps-'));
 try{
- for(const name of ['bank-types','bank-v1','critical-reading','maths-v2','english-v2','timing','curriculum-v3','bank','quiz']){
+ for(const name of ['bank-types','bank-v1','critical-reading','maths-v2','english-v2','timing','curriculum-v3','bank','hints','quiz']){
   const code=(await readFile('lib/'+name+'.ts','utf8')).replace(/(from\s+['"]\.\/)([a-z0-9-]+)(['"])/gi,'$1$2.mjs$3');
   await writeFile(join(dir,name+'.mjs'),ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
  }
  const {getBank,BANK_SIZE,BANK_VERSION}=await import(pathToFileURL(join(dir,'bank.mjs')));
  const {empty,start,answer,navigate,pause,cancel,submitQuiz,view}=await import(pathToFileURL(join(dir,'quiz.mjs')));
+ const {quickHint}=await import(pathToFileURL(join(dir,'hints.mjs')));
  const {planForYear,tierPattern}=await import(pathToFileURL(join(dir,'curriculum-v3.mjs')));
  let total=0;
  for(let year=1;year<=11;year++)for(const subject of ['maths','english']){
   const bank=getBank(year,subject);assert.equal(bank.length,3000);assert.equal(new Set(bank.map(x=>x.id)).size,3000);assert.equal(new Set(bank.map(x=>x.prompt)).size,3000);
   assert.ok(bank.every(x=>x.options.length===4&&new Set(x.options).size===4&&x.answer>=0&&x.answer<4&&x.explanation.length>0));total+=bank.length;
+  assert.ok(bank.every(x=>{const hint=quickHint(x.topic,subject);return hint.length>0&&hint.length<200&&hint!==x.explanation}));
   const counts=Object.fromEntries(['fluency','reasoning','stretch'].map(d=>[d,bank.filter(x=>x.difficulty===d).length]));assert.deepEqual(counts,planForYear(year));console.log(year,subject,counts,new Set(bank.map(q=>q.topic)).size+' topics');
  }
  assert.equal(total,66000);
@@ -27,8 +29,9 @@ try{
   for(let position=1;position<=100;position++){
    const q=view(state,'test',now).quiz;
    assert(!seen.has(q.index),'Question repeated before exhaustion');seen.add(q.index);
-   assert.equal(q.position,position);assert(!('feedback' in q));assert(!('answer' in q.question));assert(!('explanation' in q.question));
+   assert.equal(q.position,position);assert(!('feedback' in q));assert(!('answer' in q.question));assert(!('explanation' in q.question));assert.equal(q.hint,null);
    answer(state,q.id,q.index,bank[q.index].answer,now+10);
+   const answered=view(state,'test',now+10).quiz;assert.equal(answered.hint,quickHint(bank[q.index].topic,'maths'));assert(!('feedback' in answered));assert(!('answer' in answered.question));assert(!('explanation' in answered.question));
    if(position<100)navigate(state,q.id,position+1,now+=20,q.index);
   }
   assert(state.active,'Quiz must not submit automatically');
@@ -51,16 +54,18 @@ try{
  // persisted without marking and may be changed while time remains.
  const id=q.id,first=q.index,firstPrompt=q.question.prompt;
  navigate(state,id,2,now+=20000,first);q=view(state,'test',now).quiz;
- assert.equal(q.questions[0].status,'skipped');assert.equal(q.answered,0);assert.notEqual(q.index,first);
+ assert.equal(q.hint,null);assert.equal(q.questions[0].status,'skipped');assert.equal(q.answered,0);assert.notEqual(q.index,first);
  const second=q.index;
  answer(state,id,second,bank[second].answer,now+=1000);
  assert.equal(view(state,'test',now).quiz.answered,1);
  navigate(state,id,1,now+=1000,second);q=view(state,'test',now).quiz;
  assert.equal(q.index,first);assert.equal(q.question.prompt,firstPrompt);assert.equal(q.remainingMs,70000);
  answer(state,id,first,(bank[first].answer+1)%4,now+=10);
+ const incorrectHint=view(state,'test',now).quiz.hint;assert.ok(incorrectHint);
  answer(state,id,first,bank[first].answer,now+=10);
+ assert.equal(view(state,'test',now).quiz.hint,incorrectHint,'Hint must not depend on answer correctness');
  assert.equal(view(state,'test',now).quiz.answered,2);
- navigate(state,id,2,now+=10,first);q=view(state,'test',now).quiz;assert.equal(q.selected,bank[second].answer);
+ navigate(state,id,2,now+=10,first);q=view(state,'test',now).quiz;assert.equal(q.selected,bank[second].answer);assert.equal(q.hint,quickHint(bank[second].topic,'maths'));
  pause(state,id,now+=1000,second);const paused=view(state,'test',now).quiz;
  assert.equal(paused.paused,true);assert.equal(view(state,'test',now+60000).quiz.remainingMs,paused.remainingMs);
  navigate(state,id,2,now+=60000,second);q=view(state,'test',now).quiz;
@@ -68,7 +73,7 @@ try{
  navigate(state,id,3,now+=1,second);q=view(state,'test',now).quiz;
  answer(state,id,q.index,bank[q.index].answer,q.deadline+1);
  assert.equal(view(state,'test',q.deadline+1).quiz.expired,true);
- assert.equal(view(state,'test',q.deadline+1).quiz.selected,null);
+ assert.equal(view(state,'test',q.deadline+1).quiz.selected,null);assert.equal(view(state,'test',q.deadline+1).quiz.hint,null);
  now+=100000;
  submitQuiz(state,id,now);assert(state.active,'Cannot submit before every question has been visited');
  for(let position=4;position<=20;position++){
@@ -110,5 +115,5 @@ try{
  assert.equal(view(senior,'test',now).quiz.seconds,195);
  }
  const independent=empty();assert.equal(Object.keys(independent.seen).length,0);
- console.log('PASS: 66,000 unique items; 3,000-question cycle; fresh cancellation/replacement; skip/revisit, preserved timers and choices; explicit submission and post-submit review; scoring, badges, legacy migration and difficulty mix.');
+ console.log('PASS: 66,000 unique items; 3,000-question cycle; fresh cancellation/replacement; skip/revisit, preserved timers and choices; answer-gated concept hints, explicit submission and post-submit review; scoring, badges, legacy migration and difficulty mix.');
 }finally{await rm(dir,{recursive:true,force:true})}

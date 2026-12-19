@@ -91,7 +91,7 @@ The 20 banks have been regenerated with a challenging year-specific progression 
 ### Quiz navigation and final review
 - Cancel quiz permanently ends only the unfinished attempt, not previous scores or stickers. Questions already presented remain in the per-year/subject rotation; only a fully seen bank starts a new cycle.
 - Previous and numbered question buttons revisit questions already presented. Unanswered questions can be skipped and revisited while their own saved time allowance remains. Choices are saved immediately and can be changed until their time expires.
-- The final review pauses the active question timer, lists answered/skipped/expired questions, and requires explicit submission. No answer marking, solution hints or topic clues are provided during a quiz; explanations appear in the missed-question review after submitting.
+- The final review pauses the active question timer, lists answered/skipped/expired questions, and requires explicit submission. A short topic-specific learning hint appears after a choice is saved, regardless of whether the chosen answer is correct. No answer marking or full solutions are displayed during the quiz; explanations appear in the missed-question review after submitting.
 - Existing active records are converted automatically without a D1 schema change. Previously marked answers from the old interface are retained and locked because their explanations were already displayed. Refresh any browser tab still running the old frontend after deploying.
 
 
