@@ -1,6 +1,6 @@
 {
   "name": "brightsteps-learning",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,12 +10,13 @@
     "build": "vite build",
     "dev": "npm run build && wrangler dev",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/verify-quiz.mjs",
+    "test": "node scripts/verify-quiz.mjs && node scripts/verify-admin.mjs",
     "db:local": "wrangler d1 migrations apply brightsteps_db --local",
     "db:remote": "node scripts/configure-d1.mjs --check && wrangler d1 migrations apply brightsteps_db --remote",
     "deploy": "node scripts/configure-d1.mjs --check && npm run build && wrangler deploy",
     "configure:d1": "node scripts/configure-d1.mjs",
-    "test:local": "node scripts/verify-local.mjs"
+    "test:local": "node scripts/verify-local.mjs",
+    "test:admin-local": "node scripts/verify-admin-local.mjs"
   },
   "dependencies": {
     "lucide-react": "1.31.0",
