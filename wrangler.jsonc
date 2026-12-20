@@ -8,7 +8,9 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*"
+      "/api/*",
+      "/admin",
+      "/admin/*"
     ]
   },
   "d1_databases": [
@@ -22,5 +24,15 @@
   "observability": {
     "enabled": true
   },
-  "account_id": "1c2d985d7f86a93bf9bdd93716463023"
+  "account_id": "1c2d985d7f86a93bf9bdd93716463023",
+  "ratelimits": [
+    {
+      "name": "ADMIN_LOGIN_LIMIT",
+      "namespace_id": "628041917",
+      "simple": {
+        "limit": 6,
+        "period": 60
+      }
+    }
+  ]
 }
