@@ -11,7 +11,7 @@ try{
   await writeFile(join(dir,name+'.mjs'),ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
  }
  const {getBank,BANK_SIZE,BANK_VERSION}=await import(pathToFileURL(join(dir,'bank.mjs')));
- const {empty,start,answer,navigate,pause,cancel,submitQuiz,view}=await import(pathToFileURL(join(dir,'quiz.mjs')));
+ const {empty,start,repeatQuiz,answer,navigate,pause,cancel,submitQuiz,view}=await import(pathToFileURL(join(dir,'quiz.mjs')));
  const {quickHint}=await import(pathToFileURL(join(dir,'hints.mjs')));
  const {planForYear,tierPattern}=await import(pathToFileURL(join(dir,'curriculum-v3.mjs')));
  let total=0;
@@ -135,6 +135,53 @@ try{
   assert.deepEqual(view(short,'short',now).preferences,prefs);
  }
  assert.equal(short.total,2);
+ // A completed question sequence is saved server-side, including correct
+ // answers' indices (not only missed questions). Replay survives a round trip.
+ const replayState=empty(),replaySettings={year:4,subject:'english',amount:5,relaxed:true};
+ start(replayState,replaySettings,now);
+ const sequence=[];
+ for(let i=1;i<=5;i++){
+  const q=view(replayState,'retry',now).quiz;sequence.push({index:q.index,question:q.question});
+  answer(replayState,q.id,q.index,getBank(4,'english')[q.index].answer,now);
+  if(i<5)navigate(replayState,q.id,i+1,now,q.index);
+ }
+ const firstId=replayState.active.id;submitQuiz(replayState,firstId,now);
+ const restored=JSON.parse(JSON.stringify(replayState));
+ assert.equal(view(restored,'retry',now).canRetry,true);
+ assert(!('lastQuiz' in view(restored,'retry',now)),'Saved indices must remain server-side');
+ assert.equal(repeatQuiz(restored,'stale','same',now),false);
+ assert.equal(repeatQuiz(restored,firstId,'same',now),true);
+ const retryId=restored.active.id;
+ assert.notEqual(retryId,firstId);assert.equal(restored.total,1);assert.deepEqual(restored.active.settings,replaySettings);
+ assert.equal(repeatQuiz(restored,firstId,'new',now),false,'Do not replace an active attempt');
+ for(let i=1;i<=5;i++){
+  const q=view(restored,'retry',now).quiz;
+  assert.equal(q.index,sequence[i-1].index);assert.deepEqual(q.question,sequence[i-1].question);
+  assert.equal(q.selected,null);assert.equal(q.answered,0);assert.equal(q.remainingMs,q.seconds*1000);assert.equal(q.visited,i);
+  if(i<5)navigate(restored,retryId,i+1,now,q.index);
+ }
+ submitQuiz(restored,retryId,now);
+ assert.equal(restored.total,2);assert.equal(restored.latest.score,0);assert.equal(restored.recent[1].id,firstId);assert.equal(restored.recent[1].score,100);
+ // Deliberately exhaust the cycle to verify no overlap on the new set.
+ restored.seen['v3:4-english']=Array.from({length:BANK_SIZE},(_,i)=>i);
+ assert.equal(repeatQuiz(restored,retryId,'new',now),true);
+ assert.deepEqual(restored.active.settings,replaySettings);
+ const newIndices=new Set();
+ for(let i=1;i<=5;i++){
+  const q=view(restored,'retry',now).quiz;assert(!sequence.some(x=>x.index===q.index));assert(!newIndices.has(q.index));newIndices.add(q.index);
+  if(i<5)navigate(restored,q.id,i+1,now,q.index);
+ }
+ cancel(restored,restored.active.id);
+ // Previous-release results have no full question sequence.
+ const oldResult=JSON.parse(JSON.stringify(replayState));delete oldResult.lastQuiz;
+ assert.equal(view(oldResult,'retry',now).canRetry,false);
+ assert.equal(repeatQuiz(oldResult,firstId,'same',now),false);
+ assert.equal(repeatQuiz(oldResult,firstId,'new',now),true);
+ // A replay of a legacy question bank must keep its original version.
+ const oldBankResult=JSON.parse(JSON.stringify(legacy));cancel(oldBankResult,oldBankResult.active.id);
+ assert.equal(repeatQuiz(oldBankResult,'old-quiz','same',now),true);
+ assert.equal(oldBankResult.active.bankVersion,1);assert.equal(view(oldBankResult,'retry',now).quiz.question.prompt,legacyBank[5].prompt);
+ console.log('PASS: exact replay, fresh answers/timers, preserved history, stale/active guard, older records, and non-overlapping fresh set at cycle rollover.');
  const {awardAchievements}=await import(pathToFileURL(join(dir,'achievements.mjs')));
  const earned=new Set(['first']);
  const day=86400000,base=20000*day;

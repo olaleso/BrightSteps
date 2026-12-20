@@ -22,6 +22,27 @@ const saved=await call('login');assert.equal(saved.quiz.visited,20);assert.equal
 v=await call('submit',{id:v.quiz.id});assert.equal(v.total,1);assert.equal(v.latest.score,0);assert.equal(v.latest.review.length,20);assert(v.badges.includes('first'));assert(v.latest.review.every(r=>r.explanation));
 const resumed=await call('login');assert.equal(resumed.total,1);assert.equal(resumed.seen['1-maths'],21);
 const again=await call('start',{settings:{...settings,relaxed:true}});assert(!encountered.has(again.quiz.index));assert.notEqual(again.quiz.index,cancelled);assert.equal(again.quiz.seconds,120);
+await call('cancel',{id:again.quiz.id});
+assert.equal(resumed.canRetry,true);
+assert(!('lastQuiz' in resumed));
+let retry=await call('repeat',{id:resumed.latest.id,mode:'same'});
+assert.equal(retry.total,1);assert.notEqual(retry.quiz.id,resumed.latest.id);
+assert.deepEqual(retry.quiz.settings,settings);
+const originalOrder=[...encountered];
+for(let i=1;i<=20;i++){
+ const q=retry.quiz;assert.equal(q.index,originalOrder[i-1]);assert.equal(q.selected,null);assert.equal(q.answered,0);
+ if(i<20)retry=await call('navigate',{id:q.id,index:q.index,position:i+1});
+}
+retry=await call('submit',{id:retry.quiz.id});
+assert.equal(retry.total,2);
+let freshSet=await call('repeat',{id:retry.latest.id,mode:'new'});
+assert.deepEqual(freshSet.quiz.settings,settings);
+for(let i=1;i<=20;i++){
+ const q=freshSet.quiz;assert(!encountered.has(q.index));
+ if(i<20)freshSet=await call('navigate',{id:q.id,index:q.index,position:i+1});
+}
+await call('cancel',{id:freshSet.quiz.id});
+console.log('PASS: D1 persisted exact replay and new question set via HTTP.');
 const distinct=await call('login',{},user+'-b');assert.equal(distinct.total,0);
 // Both Year 11 subjects must be accepted by the real Worker API.
 for(const subject of ['maths','english']){
