@@ -105,3 +105,11 @@ The 20 banks have been regenerated with a challenging year-specific progression 
 - No new subjects or database schema changes.
 
 Verify locally with `npm ci`, `npm test`, `npm run typecheck`, `npm run build`, `npx wrangler deploy --dry-run`, and the local D1 integration test. Teacher review remains recommended; generated variants are not independently authored examination items.
+
+
+### Version 1.3.0 — simpler student experience
+- One compact quiz setup with 5, 10, 20, 50 or 100 questions; the last started quiz settings are remembered across sign-ins.
+- Select another answer or clear a choice while time remains. The existing timers, skip/revisit workflow and short hints remain intact.
+- Missed-question review shows the revision topic and an expandable lesson note (concept reminder and worked answer).
+- Five additional achievement stickers reward three consecutive UTC practice days, three distinct practice days in a rolling seven-day window, a higher score on the same year/subject/length/timer setting, 90%+ on at least ten topic questions, and a later quiz scoring at least 80% on three or more questions in a previously weak topic (under 60% on at least three earlier questions).
+- Existing profiles and earned stickers are retained. Topic statistics begin accumulating with this release; old aggregate scores are not treated as topic-level history. No D1 migration is required.

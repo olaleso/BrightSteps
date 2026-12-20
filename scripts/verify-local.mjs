@@ -36,3 +36,28 @@ for(const subject of ['maths','english']){
  assert.notEqual(fresh.quiz.index,senior.quiz.index);
 }
 console.log('PASS: local Worker HTTP API, D1 persistence, fresh cancellation, skip/revisit, saved answers, answer-gated hints, full explanations only after submission, rewards and relaxed timer');
+
+// Short lengths supported by the live Worker; preferences are persisted in D1.
+for(const amount of [5,10]){
+ const username=user+'-short-'+amount;
+ await call('login',{},username);
+ const settings={year:2,subject:'maths',amount,relaxed:false};
+ let v=await call('start',{settings},username);
+ assert.equal(v.quiz.settings.amount,amount);
+ assert.deepEqual(v.preferences,settings);
+ for(let i=1;i<=amount;i++){
+  let q=v.quiz;
+  v=await call('answer',{id:q.id,index:q.index,choice:0},username);
+  if(i===1){
+   v=await call('answer',{id:q.id,index:q.index,choice:null},username);
+   assert.equal(v.quiz.selected,null);assert.equal(v.quiz.hint,null);
+   v=await call('answer',{id:q.id,index:q.index,choice:1},username);
+   assert.equal(v.quiz.selected,1);
+  }
+  if(i<amount)v=await call('navigate',{id:q.id,index:q.index,position:i+1},username);
+ }
+ v=await call('submit',{id:v.quiz.id},username);
+ assert.equal(v.latest.amount,amount);
+ assert.deepEqual((await call('login',{},username)).preferences,settings);
+}
+console.log('PASS: short quizzes, editable choices and D1 preferences');

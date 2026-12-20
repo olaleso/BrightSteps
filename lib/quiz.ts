@@ -1,5 +1,6 @@
 import {tierPattern} from './curriculum-v3';
 import {quickHint} from './hints';
+import {awardAchievements,type AchievementState,type TopicStat} from './achievements';
 import { BANK_SIZE,BANK_VERSION,getBank,questionSeconds,type Subject,type Question } from './bank';
 export type Settings={year:number;subject:Subject;amount:number;relaxed:boolean};
 type LegacyAnswer={index:number;choice:number|null;correct:boolean;timeout:boolean};
@@ -8,7 +9,7 @@ type Slot={index:number;choice:number|null;remainingMs:number};
 type Active={id:string;settings:Settings;slots:Slot[];cursor:number;deadline:number;started:number;bankVersion:number};
 type Summary={id:string;year:number;subject:Subject;amount:number;correct:number;score:number;date:number;relaxed:boolean};
 type Result=Summary&{review:{prompt:string;correct:string;selected:string|null;explanation:string;topic:string}[]};
-export type Learner={seen:Record<string,number[]>;active:Active|LegacyActive|null;recent:Summary[];latest:Result|null;total:number;correctTotal:number;badges:string[]};
+export type Learner={seen:Record<string,number[]>;active:Active|LegacyActive|null;recent:Summary[];latest:Result|null;total:number;correctTotal:number;badges:string[];preferences?:Settings;achievements?:AchievementState};
 export const empty=():Learner=>({seen:{},active:null,recent:[],latest:null,total:0,correctTotal:0,badges:[]});
 const key=(s:Settings,version=BANK_VERSION)=>(version===1?'':'v'+version+':')+s.year+'-'+s.subject;
 const seconds=(s:Settings,version=BANK_VERSION)=>questionSeconds(s.year,s.subject,version)*(s.relaxed?2:1);
@@ -61,6 +62,7 @@ export function start(state:Learner,settings:Settings,now=Date.now(),replaceId?:
  if(existing&&existing.id!==replaceId)return;
  if(replaceId&&!existing)return; // stale replacement request must not restart another quiz
  const slot=allocate(state,settings,[]);
+ state.preferences={...settings};
  state.active={id:crypto.randomUUID(),settings,slots:[slot],cursor:0,deadline:now+slot.remainingMs,started:now,bankVersion:BANK_VERSION};
 }
 export function cancel(state:Learner,id:string){
@@ -95,7 +97,11 @@ export function submitQuiz(state:Learner,id:string,now=Date.now()){
  const summary:Summary={id:a.id,year:a.settings.year,subject:a.settings.subject,amount:a.settings.amount,correct,score,date:now,relaxed:a.settings.relaxed};
  state.total++;state.correctTotal+=correct;
  const badges=new Set(state.badges);
- badges.add('first');if(score>=70)badges.add('star');if(score>=90)badges.add('champion');if(score===100)badges.add('perfect');if(state.total>=5)badges.add('explorer');if(state.total>=10)badges.add('persistent');if(state.correctTotal>=100)badges.add('hundred');if(state.recent.some(x=>x.subject!==summary.subject))badges.add('allrounder');state.badges=[...badges];
+ badges.add('first');if(score>=70)badges.add('star');if(score>=90)badges.add('champion');if(score===100)badges.add('perfect');if(state.total>=5)badges.add('explorer');if(state.total>=10)badges.add('persistent');if(state.correctTotal>=100)badges.add('hundred');if(state.recent.some(x=>x.subject!==summary.subject))badges.add('allrounder');
+ const outcomes:Record<string,TopicStat>={};
+ for(const slot of a.slots){const q=bank[slot.index],key=summary.year+':'+summary.subject+':'+q.topic;const stat=outcomes[key]??(outcomes[key]={attempted:0,correct:0});stat.attempted++;if(slot.choice===q.answer)stat.correct++;}
+ state.achievements=awardAchievements(state.achievements,state.recent,summary,outcomes,badges);
+ state.badges=[...badges];
  state.latest={...summary,review:a.slots.filter(x=>x.choice!==bank[x.index].answer).map(x=>{const q=bank[x.index];return {prompt:q.prompt,correct:q.options[q.answer],selected:x.choice===null?null:q.options[x.choice],explanation:q.explanation,topic:q.topic}})};
  state.recent=[summary,...state.recent].slice(0,20);state.active=null;
 }
@@ -108,6 +114,6 @@ export function view(state:Learner,username:string,now=Date.now()){
   const budget=remaining(a,now);
   quiz={id:a.id,settings:a.settings,index:slot.index,position:a.cursor+1,answered:a.slots.filter(x=>x.choice!==null).length,visited:a.slots.length,deadline:a.deadline,remainingMs:budget,seconds:seconds(a.settings,a.bankVersion),question:sanitiseQuestion(q),selected:slot.choice,hint:slot.choice===null?null:quickHint(q.topic,a.settings.subject),expired:budget<=0,paused:a.deadline===0&&budget>0,questions:a.slots.map((x,i)=>({position:i+1,status:x.choice!==null?'answered':(i===a.cursor?budget:x.remainingMs)<=0?'expired':'skipped'}))};
  }
- return {username,quiz,recent:state.recent,latest:state.latest,total:state.total,correctTotal:state.correctTotal,badges:state.badges,seen:Object.fromEntries(Object.entries(state.seen).filter(([k])=>k.startsWith("v"+BANK_VERSION+":")).map(([k,v])=>[k.slice(3),v.length]))};
+ return {username,quiz,preferences:state.preferences??a?.settings??(state.recent[0]?{year:state.recent[0].year,subject:state.recent[0].subject,amount:state.recent[0].amount,relaxed:state.recent[0].relaxed}:null),recent:state.recent,latest:state.latest,total:state.total,correctTotal:state.correctTotal,badges:state.badges,seen:Object.fromEntries(Object.entries(state.seen).filter(([k])=>k.startsWith("v"+BANK_VERSION+":")).map(([k,v])=>[k.slice(3),v.length]))};
 }
 export type View=ReturnType<typeof view>;

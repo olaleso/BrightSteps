@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 const dir=await mkdtemp(join(tmpdir(),'brightsteps-'));
 try{
- for(const name of ['bank-types','bank-v1','critical-reading','maths-v2','english-v2','timing','curriculum-v3','bank','hints','quiz']){
+ for(const name of ['bank-types','bank-v1','critical-reading','maths-v2','english-v2','timing','curriculum-v3','bank','hints','achievements','quiz']){
   const code=(await readFile('lib/'+name+'.ts','utf8')).replace(/(from\s+['"]\.\/)([a-z0-9-]+)(['"])/gi,'$1$2.mjs$3');
   await writeFile(join(dir,name+'.mjs'),ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
  }
@@ -114,6 +114,38 @@ try{
  assert.match(view(senior,'test',now).quiz.question.id,/^v3-11-/);
  assert.equal(view(senior,'test',now).quiz.seconds,195);
  }
+ // Short quizzes, remembered settings, clearing/changing answers, and reward criteria.
+ const short=empty();
+ for(const amount of [5,10]){
+  const prefs={year:4,subject:'english',amount,relaxed:true};
+  start(short,prefs,now);
+  assert.deepEqual(view(short,'short',now).preferences,prefs);
+  const b=getBank(4,'english');
+  for(let i=1;i<=amount;i++){
+   const q=view(short,'short',now).quiz;
+   answer(short,q.id,q.index,(b[q.index].answer+1)%4,now);
+   assert.ok(view(short,'short',now).quiz.hint);
+   answer(short,q.id,q.index,null,now);
+   assert.equal(view(short,'short',now).quiz.hint,null);
+   answer(short,q.id,q.index,b[q.index].answer,now);
+   if(i<amount)navigate(short,q.id,i+1,now,q.index);
+  }
+  submitQuiz(short,short.active.id,now);
+  assert.equal(short.latest.score,100);
+  assert.deepEqual(view(short,'short',now).preferences,prefs);
+ }
+ assert.equal(short.total,2);
+ const {awardAchievements}=await import(pathToFileURL(join(dir,'achievements.mjs')));
+ const earned=new Set(['first']);
+ const day=86400000,base=20000*day;
+ const summary={year:4,subject:'english',amount:10,score:40,date:base,relaxed:false};
+ let achievements=awardAchievements(undefined,[],summary,{'4:english:Reading':{attempted:5,correct:1}},earned);
+ assert.equal(earned.size,1);
+ achievements=awardAchievements(achievements,[summary],{...summary,score:80,date:base+day},{'4:english:Reading':{attempted:5,correct:5}},earned);
+ assert(earned.has('personal-best'));assert(earned.has('comeback'));assert(!earned.has('topic-master'));
+ achievements=awardAchievements(achievements,[],{...summary,score:90,date:base+2*day},{'4:english:Spelling':{attempted:10,correct:9}},earned);
+ assert(earned.has('topic-master'));assert(earned.has('learning-streak'));assert(earned.has('weekly-champion'));assert(earned.has('first'));
+ assert.equal(achievements.topics['4:english:Reading'].attempted,10);
  const independent=empty();assert.equal(Object.keys(independent.seen).length,0);
  console.log('PASS: 66,000 unique items; 3,000-question cycle; fresh cancellation/replacement; skip/revisit, preserved timers and choices; answer-gated concept hints, explicit submission and post-submit review; scoring, badges, legacy migration and difficulty mix.');
 }finally{await rm(dir,{recursive:true,force:true})}
