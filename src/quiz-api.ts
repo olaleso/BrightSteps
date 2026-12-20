@@ -11,7 +11,7 @@ export async function handleQuiz(req:Request, db:D1Database){
   if(!db)return send({error:'Progress storage is temporarily unavailable. Please try again.'},503);
   const now=Date.now(),action=String(body.action||'login');
   if(action==='login'){
-    await db.prepare("INSERT OR IGNORE INTO learners(username,state,revision,updated_at) VALUES(?,?,0,?)").bind(username,JSON.stringify(empty()),now).run();
+    await db.prepare("INSERT INTO learners(username,state,revision,updated_at) VALUES(?,?,0,?) ON CONFLICT(username) DO UPDATE SET updated_at=MAX(learners.updated_at,excluded.updated_at)").bind(username,JSON.stringify(empty()),now).run();
   }
   for(let retry=0;retry<4;retry++){
    const row=await db.prepare('SELECT state, revision FROM learners WHERE username=?').bind(username).first<Row>();
@@ -38,7 +38,7 @@ export async function handleQuiz(req:Request, db:D1Database){
     if(action==='cancel')cancel(state,body.id);
     else submitQuiz(state,body.id,now);
    }else return send({error:'Unknown action.'},400);
-   const res=await db.prepare("UPDATE learners SET state=?,revision=revision+1,updated_at=? WHERE username=? AND revision=?").bind(JSON.stringify(state),now,username,row.revision).run();
+   const res=await db.prepare("UPDATE learners SET state=?,revision=revision+1,updated_at=MAX(updated_at,?) WHERE username=? AND revision=?").bind(JSON.stringify(state),now,username,row.revision).run();
    if(res.meta.changes===1)return send(view(state,username,now));
   }
   return send({error:'Your progress is busy on another device. Try again.'},409);
